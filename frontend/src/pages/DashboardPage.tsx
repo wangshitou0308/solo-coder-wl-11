@@ -1,4 +1,6 @@
+import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/stores/authStore';
+import { api } from '@/lib/api';
 import {
   LogIn, Dumbbell, Users, DollarSign, TrendingUp,
   TrendingDown, CalendarClock, AlertTriangle
@@ -53,11 +55,24 @@ function StatCard({ icon, label, value, change, up }: {
 }
 
 function AdminDashboard() {
+  const [todayStats, setTodayStats] = useState<{ total: number; normal: number; pt: number; group: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get<{ total: number; normal: number; pt: number; group: number }>('/check-ins/today-stats')
+      .then((data) => setTodayStats(data))
+      .catch(() => setTodayStats(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const checkInValue = loading ? '...' : todayStats ? String(todayStats.total) : '--';
+  const ptValue = loading ? '...' : todayStats ? String(todayStats.pt) : '24';
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={<LogIn size={20} />} label="今日签到数" value="86" change="+12%" up />
-        <StatCard icon={<Dumbbell size={20} />} label="今日私教课" value="24" change="+5%" up />
+        <StatCard icon={<LogIn size={20} />} label="今日签到数" value={checkInValue} change="+12%" up />
+        <StatCard icon={<Dumbbell size={20} />} label="今日私教课" value={ptValue} change="+5%" up />
         <StatCard icon={<Users size={20} />} label="本月新会员" value="32" change="+8%" up />
         <StatCard icon={<DollarSign size={20} />} label="本月收入" value="¥113,000" change="-3%" up={false} />
       </div>

@@ -36,11 +36,16 @@ router.put("/card-types/:id", authMiddleware, roleMiddleware("admin"), Membershi
 router.delete("/card-types/:id", authMiddleware, roleMiddleware("admin"), MembershipCardController.deleteCardType);
 router.post("/membership-cards/purchase", authMiddleware, roleMiddleware("admin", "consultant"), MembershipCardController.purchase);
 router.post("/membership-cards/:id/renew", authMiddleware, roleMiddleware("admin", "consultant"), MembershipCardController.renew);
+router.post("/membership-cards/:id/freeze", authMiddleware, roleMiddleware("admin", "consultant"), MembershipCardController.freeze);
+router.post("/membership-cards/:id/unfreeze", authMiddleware, roleMiddleware("admin", "consultant"), MembershipCardController.unfreeze);
 router.get("/membership-cards/member/:memberId", authMiddleware, MembershipCardController.getByMember);
+router.get("/membership-cards/member/:memberId/active", authMiddleware, MembershipCardController.getActiveCards);
 
+router.get("/check-ins/lookup", authMiddleware, CheckInController.lookupMember);
 router.post("/check-ins", authMiddleware, CheckInController.checkIn);
 router.get("/check-ins/today", authMiddleware, roleMiddleware("admin", "consultant", "trainer"), CheckInController.findToday);
 router.get("/check-ins/member/:memberId", authMiddleware, CheckInController.findByMember);
+router.get("/check-ins/today-stats", authMiddleware, CheckInController.getTodayStats);
 
 router.get("/trainers", authMiddleware, TrainerController.list);
 router.get("/trainers/:id", authMiddleware, TrainerController.getById);
@@ -63,6 +68,7 @@ router.delete("/group-classes/:id", authMiddleware, roleMiddleware("admin"), Gro
 router.post("/group-classes/book", authMiddleware, GroupClassController.book);
 router.post("/group-classes/cancel", authMiddleware, GroupClassController.cancelBooking);
 router.get("/group-classes/:classId/waitlist", authMiddleware, GroupClassController.getWaitlist);
+router.post("/group-classes/send-reminders", authMiddleware, roleMiddleware("admin"), GroupClassController.sendReminders);
 
 router.get("/notifications", authMiddleware, NotificationController.list);
 router.post("/notifications", authMiddleware, roleMiddleware("admin"), NotificationController.send);

@@ -59,9 +59,36 @@ export class MembershipCardController {
     }
   }
 
+  static async freeze(req: Request, res: Response) {
+    try {
+      const result = await cardService.freeze(Number(req.params.id));
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  static async unfreeze(req: Request, res: Response) {
+    try {
+      const result = await cardService.unfreeze(Number(req.params.id));
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
   static async getByMember(req: Request, res: Response) {
     try {
       const result = await cardService.findByMember(Number(req.params.memberId));
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  static async getActiveCards(req: Request, res: Response) {
+    try {
+      const result = await cardService.getActiveCardByMember(Number(req.params.memberId));
       res.json(result);
     } catch (err: any) {
       res.status(400).json({ message: err.message });

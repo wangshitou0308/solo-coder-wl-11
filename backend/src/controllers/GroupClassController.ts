@@ -69,4 +69,13 @@ export class GroupClassController {
       res.status(400).json({ message: err.message });
     }
   }
+
+  static async sendReminders(req: Request, res: Response) {
+    try {
+      const result = await groupClassService.sendClassReminders();
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
 }

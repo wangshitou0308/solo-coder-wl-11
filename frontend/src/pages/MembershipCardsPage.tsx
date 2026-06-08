@@ -1,62 +1,86 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Plus, Pencil, X } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface CardType {
   id: number;
   name: string;
   type: string;
   price: number;
-  duration: string;
-  count?: number;
+  durationDays: number;
+  totalTimes?: number;
   description: string;
   active: boolean;
 }
 
-const mockCards: CardType[] = [
-  { id: 1, name: '月卡', type: 'time', price: 299, duration: '30天', description: '30天不限次数入场', active: true },
-  { id: 2, name: '季卡', type: 'time', price: 799, duration: '90天', description: '90天不限次数入场，性价比之选', active: true },
-  { id: 3, name: '年卡', type: 'time', price: 2399, duration: '365天', description: '365天不限次数入场，最超值', active: true },
-  { id: 4, name: '次卡(30次)', type: 'count', price: 599, duration: '6个月', count: 30, description: '30次入场，6个月内有效', active: true },
-  { id: 5, name: '次卡(50次)', type: 'count', price: 899, duration: '12个月', count: 50, description: '50次入场，12个月内有效', active: true },
-  { id: 6, name: '学生月卡', type: 'time', price: 199, duration: '30天', description: '凭学生证购买，30天不限次数', active: false },
-];
-
 const typeColors: Record<string, string> = {
   time: 'from-primary-600 to-primary-400',
   count: 'from-accent-500 to-accent-400',
+  stored_value: 'from-purple-500 to-indianred-400',
+};
+
+const typeLabels: Record<string, string> = {
+  time: '时限卡',
+  count: '次卡',
+  stored_value: '储值卡',
+};
+
+const typeBadgeStyles: Record<string, string> = {
+  time: 'bg-primary-50 text-primary-600',
+  count: 'bg-orange-50 text-accent-600',
+  stored_value: 'bg-purple-50 text-purple-600',
 };
 
 export default function MembershipCardsPage() {
-  const [cards, setCards] = useState<CardType[]>(mockCards);
+  const [cards, setCards] = useState<CardType[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editCard, setEditCard] = useState<CardType | null>(null);
+
+  const fetchCards = useCallback(async () => {
+    try {
+      const data = await api.get<CardType[]>('/card-types');
+      setCards(data);
+    } catch {
+      setCards([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCards();
+  }, [fetchCards]);
 
   const openAdd = () => { setEditCard(null); setShowModal(true); };
   const openEdit = (c: CardType) => { setEditCard(c); setShowModal(true); };
 
-  const toggleActive = (id: number) => {
-    setCards(cards.map((c) => c.id === id ? { ...c, active: !c.active } : c));
+  const handleDelete = async (id: number) => {
+    try {
+      await api.delete(`/card-types/${id}`);
+      setCards((prev) => prev.filter((c) => c.id !== id));
+    } catch {
+      // keep UI unchanged on failure
+    }
   };
 
-  const handleSave = (data: {
+  const handleSave = async (data: {
     name: string;
     type: string;
     price: number;
-    duration: string;
-    count?: number;
+    durationDays: number;
+    totalTimes?: number;
     description: string;
   }) => {
-    if (editCard) {
-      setCards((prev) => prev.map((c) => c.id === editCard.id ? { ...c, ...data } : c));
-    } else {
-      const newCard: CardType = {
-        id: Date.now(),
-        ...data,
-        active: true,
-      };
-      setCards((prev) => [newCard, ...prev]);
+    try {
+      if (editCard) {
+        const updated = await api.put<CardType>(`/card-types/${editCard.id}`, data);
+        setCards((prev) => prev.map((c) => c.id === editCard.id ? updated : c));
+      } else {
+        const created = await api.post<CardType>('/card-types', { ...data, active: true });
+        setCards((prev) => [created, ...prev]);
+      }
+      setShowModal(false);
+    } catch {
+      // keep UI unchanged on failure
     }
-    setShowModal(false);
   };
 
   return (
@@ -79,10 +103,10 @@ export default function MembershipCardsPage() {
                     <Pencil size={14} />
                   </button>
                   <button
-                    onClick={() => toggleActive(card.id)}
-                    className={`relative w-10 h-5 rounded-full transition-colors ${card.active ? 'bg-primary-500' : 'bg-gray-300'}`}
+                    onClick={() => handleDelete(card.id)}
+                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
                   >
-                    <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${card.active ? 'left-5' : 'left-0.5'}`} />
+                    <X size={14} />
                   </button>
                 </div>
               </div>
@@ -90,17 +114,22 @@ export default function MembershipCardsPage() {
               <div className="mb-3">
                 <span className="text-2xl font-bold text-primary-600">¥{card.price}</span>
                 <span className="text-sm text-gray-400 ml-1">
-                  /{card.type === 'time' ? card.duration : `${card.count}次`}
+                  /{card.type === 'time' ? `${card.durationDays}天` : card.type === 'count' ? `${card.totalTimes}次` : '储值'}
                 </span>
               </div>
 
               <p className="text-sm text-gray-500 mb-3">{card.description}</p>
 
               <div className="flex items-center gap-2 text-xs text-gray-400">
-                <span className={`px-2 py-0.5 rounded-full ${card.type === 'time' ? 'bg-primary-50 text-primary-600' : 'bg-orange-50 text-accent-600'}`}>
-                  {card.type === 'time' ? '时限卡' : '次卡'}
+                <span className={`px-2 py-0.5 rounded-full ${typeBadgeStyles[card.type] || 'bg-primary-50 text-primary-600'}`}>
+                  {typeLabels[card.type] || card.type}
                 </span>
-                <span>{card.type === 'count' ? `有效期${card.duration}` : ''}</span>
+                {card.type === 'count' && (
+                  <span>有效期{card.durationDays}天</span>
+                )}
+                {card.type === 'stored_value' && (
+                  <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-600">储值</span>
+                )}
               </div>
             </div>
           </div>
@@ -121,25 +150,25 @@ export default function MembershipCardsPage() {
 function CardFormModal({ card, onClose, onSave }: {
   card: CardType | null;
   onClose: () => void;
-  onSave: (data: { name: string; type: string; price: number; duration: string; count?: number; description: string }) => void;
+  onSave: (data: { name: string; type: string; price: number; durationDays: number; totalTimes?: number; description: string }) => void;
 }) {
   const [form, setForm] = useState({
     name: card?.name || '',
     type: card?.type || 'time',
     price: card?.price?.toString() || '',
-    duration: card?.duration || '',
-    count: card?.count?.toString() || '',
+    durationDays: card?.durationDays?.toString() || '',
+    totalTimes: card?.totalTimes?.toString() || '',
     description: card?.description || '',
   });
 
   const handleSave = () => {
-    if (!form.name.trim() || !form.price) return;
+    if (!form.name.trim() || !form.price || !form.durationDays) return;
     onSave({
       name: form.name,
       type: form.type,
       price: Number(form.price),
-      duration: form.duration,
-      count: form.type === 'count' && form.count ? Number(form.count) : undefined,
+      durationDays: Number(form.durationDays),
+      totalTimes: form.type === 'count' && form.totalTimes ? Number(form.totalTimes) : undefined,
       description: form.description,
     });
   };
@@ -161,6 +190,7 @@ function CardFormModal({ card, onClose, onSave }: {
             <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-primary-500 outline-none">
               <option value="time">时限卡</option>
               <option value="count">次卡</option>
+              <option value="stored_value">储值卡</option>
             </select>
           </div>
           <div>
@@ -168,13 +198,15 @@ function CardFormModal({ card, onClose, onSave }: {
             <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} type="number" className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{form.type === 'time' ? '时长' : '有效期限'}</label>
-            <input value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} placeholder={form.type === 'time' ? '如: 30天' : '如: 6个月'} className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              {form.type === 'time' ? '有效天数' : '有效天数'}
+            </label>
+            <input value={form.durationDays} onChange={(e) => setForm({ ...form, durationDays: e.target.value })} type="number" placeholder="如: 30" className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
           </div>
           {form.type === 'count' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">次数</label>
-              <input value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} type="number" className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+              <input value={form.totalTimes} onChange={(e) => setForm({ ...form, totalTimes: e.target.value })} type="number" className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
             </div>
           )}
           <div>

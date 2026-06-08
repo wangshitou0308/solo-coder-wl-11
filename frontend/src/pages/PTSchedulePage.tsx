@@ -1,26 +1,141 @@
-import { useState } from 'react';
-import { Calendar, Plus, X, Clock, User } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Calendar, Plus, X, Clock, User, Star } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 
-const mockSchedule = [
-  { id: 1, time: '09:00-10:00', member: '张三', course: '力量训练', status: 'confirmed' },
-  { id: 2, time: '10:30-11:30', member: '王五', course: '有氧减脂', status: 'confirmed' },
-  { id: 3, time: '14:00-15:00', member: '孙七', course: '康复训练', status: 'pending' },
-  { id: 4, time: '16:00-17:00', member: '周八', course: '核心训练', status: 'confirmed' },
-  { id: 5, time: '17:30-18:30', member: '吴九', course: '拉伸放松', status: 'cancelled' },
-];
+interface Booking {
+  id: number;
+  memberId: number;
+  trainerId: number;
+  scheduleId: number;
+  startTime: string;
+  endTime: string;
+  status: 'booked' | 'completed' | 'cancelled';
+  trainingContent?: string;
+  calories?: number;
+  evaluation?: number;
+  member: { user: { name: string } };
+}
+
+const statusConfig: Record<Booking['status'], { label: string; className: string }> = {
+  booked: { label: '待上课', className: 'bg-yellow-50 text-yellow-600' },
+  completed: { label: '已完成', className: 'bg-green-50 text-green-600' },
+  cancelled: { label: '已取消', className: 'bg-red-50 text-red-500' },
+};
 
 export default function PTSchedulePage() {
-  const [showModal, setShowModal] = useState(false);
-  const [date] = useState(new Date().toISOString().slice(0, 10));
+  const user = useAuthStore((s) => s.user);
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState(date);
+  const [scheduleStartTime, setScheduleStartTime] = useState('');
+  const [scheduleEndTime, setScheduleEndTime] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [completeBookingId, setCompleteBookingId] = useState<number | null>(null);
+  const [trainingContent, setTrainingContent] = useState('');
+  const [calories, setCalories] = useState('');
+  const [evaluation, setEvaluation] = useState(5);
+  const [completeSubmitting, setCompleteSubmitting] = useState(false);
+
+  const fetchBookings = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    try {
+      const data = await api.get<Booking[]>(`/pt-bookings/trainer/${user.id}`, { date });
+      setBookings(data);
+    } catch {
+      setBookings([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, date]);
+
+  useEffect(() => {
+    fetchBookings();
+  }, [fetchBookings]);
+
+  const handleCreateSchedule = async () => {
+    if (!scheduleStartTime || !scheduleEndTime) return;
+    setSubmitting(true);
+    try {
+      await api.post('/trainers/schedules', {
+        date: scheduleDate,
+        startTime: scheduleStartTime,
+        endTime: scheduleEndTime,
+      });
+      setShowScheduleModal(false);
+      setScheduleStartTime('');
+      setScheduleEndTime('');
+      fetchBookings();
+    } catch {
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openCompleteModal = (bookingId: number) => {
+    setCompleteBookingId(bookingId);
+    setTrainingContent('');
+    setCalories('');
+    setEvaluation(5);
+    setShowCompleteModal(true);
+  };
+
+  const handleComplete = async () => {
+    if (!completeBookingId) return;
+    setCompleteSubmitting(true);
+    try {
+      await api.put(`/pt-bookings/${completeBookingId}/complete`, {
+        trainingContent,
+        calories: Number(calories),
+        evaluation,
+      });
+      setShowCompleteModal(false);
+      setCompleteBookingId(null);
+      fetchBookings();
+    } catch {
+    } finally {
+      setCompleteSubmitting(false);
+    }
+  };
+
+  const handleCancel = async (bookingId: number) => {
+    try {
+      await api.put(`/pt-bookings/${bookingId}/cancel`);
+      fetchBookings();
+    } catch {
+    }
+  };
+
+  const formatTime = (iso: string) => {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
         <div className="flex items-center gap-3">
           <Calendar size={20} className="text-primary-600" />
-          <input type="date" defaultValue={date} className="px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
+          />
         </div>
-        <button onClick={() => setShowModal(true)} className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700">
+        <button
+          onClick={() => {
+            setScheduleDate(date);
+            setShowScheduleModal(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700"
+        >
           <Plus size={16} /> 新增排课
         </button>
       </div>
@@ -32,76 +147,176 @@ export default function PTSchedulePage() {
               <tr>
                 <th className="px-4 py-3 text-left font-medium">时间</th>
                 <th className="px-4 py-3 text-left font-medium">会员</th>
-                <th className="px-4 py-3 text-left font-medium">课程</th>
                 <th className="px-4 py-3 text-left font-medium">状态</th>
+                <th className="px-4 py-3 text-left font-medium">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {mockSchedule.map((s) => (
-                <tr key={s.id} className="hover:bg-surface-50 transition">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <Clock size={14} className="text-gray-400" />
-                      <span className="font-mono text-gray-700">{s.time}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <User size={14} className="text-gray-400" />
-                      <span>{s.member}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{s.course}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                      s.status === 'confirmed' ? 'bg-green-50 text-green-600' :
-                      s.status === 'pending' ? 'bg-yellow-50 text-yellow-600' :
-                      'bg-red-50 text-red-500'
-                    }`}>
-                      {s.status === 'confirmed' ? '已确认' : s.status === 'pending' ? '待确认' : '已取消'}
-                    </span>
-                  </td>
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-gray-400">加载中...</td>
                 </tr>
-              ))}
+              ) : bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-gray-400">暂无排课记录</td>
+                </tr>
+              ) : (
+                bookings.map((b) => {
+                  const status = statusConfig[b.status];
+                  return (
+                    <tr key={b.id} className="hover:bg-surface-50 transition">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Clock size={14} className="text-gray-400" />
+                          <span className="font-mono text-gray-700">
+                            {formatTime(b.startTime)}-{formatTime(b.endTime)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <User size={14} className="text-gray-400" />
+                          <span>{b.member?.user?.name ?? '-'}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${status.className}`}>
+                          {status.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {b.status === 'booked' && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => openCompleteModal(b.id)}
+                              className="text-xs px-2 py-1 bg-green-50 text-green-600 rounded hover:bg-green-100 font-medium"
+                            >
+                              完成课程
+                            </button>
+                            <button
+                              onClick={() => handleCancel(b.id)}
+                              className="text-xs px-2 py-1 bg-red-50 text-red-500 rounded hover:bg-red-100 font-medium"
+                            >
+                              取消预约
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {showModal && (
+      {showScheduleModal && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
             <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200">
               <h3 className="text-lg font-semibold text-gray-800">新增排课</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={20} /></button>
+              <button onClick={() => setShowScheduleModal(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={20} /></button>
             </div>
             <div className="px-6 py-4 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">日期</label>
-                <input type="date" defaultValue={date} className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+                <input
+                  type="date"
+                  value={scheduleDate}
+                  onChange={(e) => setScheduleDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
+                />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">时间</label>
                 <div className="flex gap-2">
-                  <input type="time" className="flex-1 px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+                  <input
+                    type="time"
+                    value={scheduleStartTime}
+                    onChange={(e) => setScheduleStartTime(e.target.value)}
+                    className="flex-1 px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
+                  />
                   <span className="py-2 text-gray-400">至</span>
-                  <input type="time" className="flex-1 px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
+                  <input
+                    type="time"
+                    value={scheduleEndTime}
+                    onChange={(e) => setScheduleEndTime(e.target.value)}
+                    className="flex-1 px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
+                  />
                 </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">会员</label>
-                <input placeholder="搜索会员姓名/手机号" className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">课程类型</label>
-                <select className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-primary-500 outline-none">
-                  <option>力量训练</option><option>有氧减脂</option><option>康复训练</option><option>核心训练</option><option>拉伸放松</option>
-                </select>
               </div>
             </div>
             <div className="flex justify-end gap-3 px-6 py-4 border-t border-surface-200">
-              <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
-              <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">确认排课</button>
+              <button onClick={() => setShowScheduleModal(false)} className="px-4 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
+              <button
+                onClick={handleCreateSchedule}
+                disabled={submitting || !scheduleStartTime || !scheduleEndTime}
+                className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50"
+              >
+                {submitting ? '提交中...' : '确认排课'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCompleteModal && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200">
+              <h3 className="text-lg font-semibold text-gray-800">完成课程</h3>
+              <button onClick={() => setShowCompleteModal(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={20} /></button>
+            </div>
+            <div className="px-6 py-4 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">训练内容</label>
+                <textarea
+                  value={trainingContent}
+                  onChange={(e) => setTrainingContent(e.target.value)}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none resize-none"
+                  placeholder="请输入本次训练内容"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">消耗卡路里 (kcal)</label>
+                <input
+                  type="number"
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                  className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
+                  placeholder="例如: 300"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">课程评价</label>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setEvaluation(v)}
+                      className="p-0.5"
+                    >
+                      <Star
+                        size={24}
+                        className={v <= evaluation ? 'text-yellow-400 fill-yellow-400' : 'text-gray-300'}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-surface-200">
+              <button onClick={() => setShowCompleteModal(false)} className="px-4 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
+              <button
+                onClick={handleComplete}
+                disabled={completeSubmitting}
+                className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50"
+              >
+                {completeSubmitting ? '提交中...' : '确认完成'}
+              </button>
             </div>
           </div>
         </div>
