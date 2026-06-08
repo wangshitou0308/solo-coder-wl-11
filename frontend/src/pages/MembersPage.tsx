@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Plus, Filter, Eye, Pencil, Trash2, X } from 'lucide-react';
+import { Search, Plus, Filter, Eye, Pencil, Trash2, X, AlertTriangle } from 'lucide-react';
 
 interface Member {
   id: number;
@@ -11,28 +11,30 @@ interface Member {
   status: string;
 }
 
-const mockMembers: Member[] = [
-  { id: 1, name: '张三', phone: '13800001111', gender: '男', cardType: '年卡', status: '正常' },
-  { id: 2, name: '李四', phone: '13800002222', gender: '女', cardType: '季卡', status: '正常' },
-  { id: 3, name: '王五', phone: '13800003333', gender: '男', cardType: '次卡(30次)', status: '即将到期' },
-  { id: 4, name: '赵六', phone: '13800004444', gender: '女', cardType: '月卡', status: '已过期' },
-  { id: 5, name: '孙七', phone: '13800005555', gender: '男', cardType: '年卡', status: '正常' },
-  { id: 6, name: '周八', phone: '13800006666', gender: '男', cardType: '季卡', status: '正常' },
-  { id: 7, name: '吴九', phone: '13800007777', gender: '女', cardType: '年卡', status: '正常' },
-  { id: 8, name: '郑十', phone: '13800008888', gender: '男', cardType: '次卡(50次)', status: '即将到期' },
+const initialMembers: Member[] = [
+  { id: 1, name: '刘会员', phone: '13900000001', gender: '男', cardType: '年卡', status: '正常' },
+  { id: 2, name: '陈会员', phone: '13900000002', gender: '女', cardType: '季卡', status: '正常' },
+  { id: 3, name: '周会员', phone: '13900000003', gender: '男', cardType: '次卡(30次)', status: '即将到期' },
+  { id: 4, name: '吴会员', phone: '13900000004', gender: '女', cardType: '月卡', status: '已过期' },
+  { id: 5, name: '孙会员', phone: '13900000005', gender: '男', cardType: '年卡', status: '正常' },
+  { id: 6, name: '郑会员', phone: '13900000006', gender: '男', cardType: '季卡', status: '正常' },
+  { id: 7, name: '王会员', phone: '13900000007', gender: '女', cardType: '年卡', status: '正常' },
+  { id: 8, name: '李会员', phone: '13900000008', gender: '男', cardType: '次卡(50次)', status: '即将到期' },
 ];
 
 export default function MembersPage() {
   const navigate = useNavigate();
+  const [members, setMembers] = useState<Member[]>(initialMembers);
   const [search, setSearch] = useState('');
   const [cardFilter, setCardFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editMember, setEditMember] = useState<Member | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 5;
 
-  const filtered = mockMembers.filter((m) => {
+  const filtered = members.filter((m) => {
     const matchSearch = !search || m.name.includes(search) || m.phone.includes(search);
     const matchCard = !cardFilter || m.cardType === cardFilter;
     const matchStatus = !statusFilter || m.status === statusFilter;
@@ -44,6 +46,33 @@ export default function MembersPage() {
 
   const openAdd = () => { setEditMember(null); setShowModal(true); };
   const openEdit = (m: Member) => { setEditMember(m); setShowModal(true); };
+
+  const handleDelete = (m: Member) => {
+    setDeleteTarget(m);
+  };
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    setMembers((prev) => prev.filter((m) => m.id !== deleteTarget.id));
+    setDeleteTarget(null);
+  };
+
+  const handleSave = (data: { name: string; phone: string; gender: string }) => {
+    if (editMember) {
+      setMembers((prev) => prev.map((m) => m.id === editMember.id ? { ...m, ...data } : m));
+    } else {
+      const newMember: Member = {
+        id: Date.now(),
+        name: data.name,
+        phone: data.phone,
+        gender: data.gender,
+        cardType: '未办理',
+        status: '正常',
+      };
+      setMembers((prev) => [newMember, ...prev]);
+    }
+    setShowModal(false);
+  };
 
   return (
     <div className="space-y-4">
@@ -120,7 +149,7 @@ export default function MembersPage() {
                     <div className="flex items-center gap-2">
                       <button onClick={() => navigate(`/members/${m.id}`)} className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded"><Eye size={16} /></button>
                       <button onClick={() => openEdit(m)} className="p-1.5 text-gray-400 hover:text-accent-500 hover:bg-orange-50 rounded"><Pencil size={16} /></button>
-                      <button className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded"><Trash2 size={16} /></button>
+                      <button onClick={() => handleDelete(m)} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded"><Trash2 size={16} /></button>
                     </div>
                   </td>
                 </tr>
@@ -142,8 +171,28 @@ export default function MembersPage() {
         <MemberFormModal
           member={editMember}
           onClose={() => setShowModal(false)}
-          onSave={() => setShowModal(false)}
+          onSave={handleSave}
         />
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-xl">
+            <div className="px-6 py-6 text-center">
+              <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center">
+                <AlertTriangle size={28} className="text-red-500" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-800 mb-2">确认删除</h3>
+              <p className="text-sm text-gray-500">
+                确定要删除会员 <span className="font-medium text-gray-800">{deleteTarget.name}</span>（{deleteTarget.phone}）吗？此操作不可撤销。
+              </p>
+            </div>
+            <div className="flex justify-center gap-3 px-6 py-4 border-t border-surface-200">
+              <button onClick={() => setDeleteTarget(null)} className="px-6 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
+              <button onClick={confirmDelete} className="px-6 py-2 text-sm text-white bg-red-500 rounded-lg hover:bg-red-600">确认删除</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -152,13 +201,18 @@ export default function MembersPage() {
 function MemberFormModal({ member, onClose, onSave }: {
   member: Member | null;
   onClose: () => void;
-  onSave: () => void;
+  onSave: (data: { name: string; phone: string; gender: string }) => void;
 }) {
   const [form, setForm] = useState({
     name: member?.name || '',
     phone: member?.phone || '',
     gender: member?.gender || '男',
   });
+
+  const handleSave = () => {
+    if (!form.name.trim() || !form.phone.trim()) return;
+    onSave(form);
+  };
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -185,7 +239,7 @@ function MemberFormModal({ member, onClose, onSave }: {
         </div>
         <div className="flex justify-end gap-3 px-6 py-4 border-t border-surface-200">
           <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
-          <button onClick={onSave} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">保存</button>
+          <button onClick={handleSave} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">保存</button>
         </div>
       </div>
     </div>

@@ -27,7 +27,7 @@ const typeColors: Record<string, string> = {
 };
 
 export default function MembershipCardsPage() {
-  const [cards, setCards] = useState(mockCards);
+  const [cards, setCards] = useState<CardType[]>(mockCards);
   const [showModal, setShowModal] = useState(false);
   const [editCard, setEditCard] = useState<CardType | null>(null);
 
@@ -36,6 +36,27 @@ export default function MembershipCardsPage() {
 
   const toggleActive = (id: number) => {
     setCards(cards.map((c) => c.id === id ? { ...c, active: !c.active } : c));
+  };
+
+  const handleSave = (data: {
+    name: string;
+    type: string;
+    price: number;
+    duration: string;
+    count?: number;
+    description: string;
+  }) => {
+    if (editCard) {
+      setCards((prev) => prev.map((c) => c.id === editCard.id ? { ...c, ...data } : c));
+    } else {
+      const newCard: CardType = {
+        id: Date.now(),
+        ...data,
+        active: true,
+      };
+      setCards((prev) => [newCard, ...prev]);
+    }
+    setShowModal(false);
   };
 
   return (
@@ -90,7 +111,7 @@ export default function MembershipCardsPage() {
         <CardFormModal
           card={editCard}
           onClose={() => setShowModal(false)}
-          onSave={() => setShowModal(false)}
+          onSave={handleSave}
         />
       )}
     </div>
@@ -100,7 +121,7 @@ export default function MembershipCardsPage() {
 function CardFormModal({ card, onClose, onSave }: {
   card: CardType | null;
   onClose: () => void;
-  onSave: () => void;
+  onSave: (data: { name: string; type: string; price: number; duration: string; count?: number; description: string }) => void;
 }) {
   const [form, setForm] = useState({
     name: card?.name || '',
@@ -110,6 +131,18 @@ function CardFormModal({ card, onClose, onSave }: {
     count: card?.count?.toString() || '',
     description: card?.description || '',
   });
+
+  const handleSave = () => {
+    if (!form.name.trim() || !form.price) return;
+    onSave({
+      name: form.name,
+      type: form.type,
+      price: Number(form.price),
+      duration: form.duration,
+      count: form.type === 'count' && form.count ? Number(form.count) : undefined,
+      description: form.description,
+    });
+  };
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -151,7 +184,7 @@ function CardFormModal({ card, onClose, onSave }: {
         </div>
         <div className="flex justify-end gap-3 px-6 py-4 border-t border-surface-200">
           <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 border border-surface-200 rounded-lg hover:bg-surface-50">取消</button>
-          <button onClick={onSave} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">保存</button>
+          <button onClick={handleSave} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">保存</button>
         </div>
       </div>
     </div>

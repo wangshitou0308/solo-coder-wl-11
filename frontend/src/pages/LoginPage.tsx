@@ -18,7 +18,7 @@ export default function LoginPage() {
     if (!form.password.trim()) { setError('请输入密码'); return; }
     setLoading(true);
     try {
-      await login(form.phone, form.password);
+      await login(form.phone, form.password, form.role);
       navigate('/dashboard');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : '登录失败，请检查账号密码');
